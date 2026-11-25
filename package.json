@@ -1,0 +1,24 @@
+{
+  "name": "claim-patch-hybrid",
+  "version": "0.2.0",
+  "private": false,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "description": "Claim Patch with Firebase AI Logic hybrid inference for drafting claim tags.",
+  "main": "app.js",
+  "directories": {
+    "test": "test"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "firebase": "^13.4.0",
+    "vite": "^8.3.8"
+  }
+}

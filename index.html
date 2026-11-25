@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Claim Patch</title>
+  <meta name="description" content="Keep every number in a Markdown report in step with the CSV it came from.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Claim Patch</h1>
+    <p>Deterministic claim checking stays local. Optional hybrid AI drafts claim tags with Firebase AI Logic (Gemini Nano in Chrome when available, cloud fallback).</p>
+  </header>
+
+  <main>
+    <section class="inputs">
+      <div class="pane">
+        <div class="pane-head">
+          <label for="csv">Data (CSV)</label>
+          <label class="file">Open file<input type="file" id="csv-file" accept=".csv,text/csv"></label>
+        </div>
+        <textarea id="csv" spellcheck="false"></textarea>
+      </div>
+      <div class="pane">
+        <div class="pane-head">
+          <label for="report">Report (Markdown)</label>
+          <label class="file">Open file<input type="file" id="report-file" accept=".md,.markdown,.txt,text/markdown"></label>
+        </div>
+        <textarea id="report" spellcheck="false"></textarea>
+      </div>
+    </section>
+
+    <section class="out hybrid">
+      <h2>Hybrid AI claim assistant</h2>
+      <p id="hybrid-status" class="hint"></p>
+      <label for="hybrid-sentence">Sentence with a number (from your report)</label>
+      <textarea id="hybrid-sentence" rows="3" spellcheck="false" placeholder="Group C averaged 75.3 points in the trial."></textarea>
+      <div class="row">
+        <button id="btn-hybrid-draft" type="button">Draft claim tag (hybrid)</button>
+        <span id="hybrid-meta"></span>
+      </div>
+      <pre id="hybrid-output" hidden></pre>
+    </section>
+
+    <section class="actions">
+      <button id="btn-check" class="primary">1. Check claims</button>
+      <button id="btn-discover">2. Find untagged numbers</button>
+      <button id="btn-apply" disabled>3. Apply checked fixes</button>
+      <button id="btn-sample" class="ghost">Reset sample</button>
+      <span id="status" role="status"></span>
+    </section>
+
+    <section id="out-check" class="out" hidden>
+      <h2>Claims</h2>
+      <p class="hint">Each claim is a number followed by <code>&lt;!-- claim id: calculation --&gt;</code>. The check recalculates it from the CSV at the precision it is written with.</p>
+      <div class="table-wrap"><table id="claims"><thead><tr><th>Claim</th><th>Line</th><th>Calculation</th><th>In report</th><th>From data</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+    </section>
+
+    <section id="out-discover" class="out" hidden>
+      <h2>Untagged numbers that match the data</h2>
+      <p class="hint">Numbers in the report that some calculation on the CSV reproduces exactly. Link one to turn it into a checked claim. A match is a lead, not proof the sentence means that calculation.</p>
+      <ul id="found"></ul>
+    </section>
+
+    <section id="out-apply" class="out" hidden>
+      <h2>Applied</h2>
+      <div id="applied"></div>
+      <div class="row">
+        <button id="btn-download-report">Download report</button>
+        <button id="btn-download-log">Download audit log</button>
+      </div>
+    </section>
+
+    <section class="out">
+      <h2>Rendered report</h2>
+      <article id="rendered"></article>
+    </section>
+  </main>
+
+  <footer>
+    <p>Calculations: <code>count()</code> <code>share()</code> <code>sum</code> <code>mean</code> <code>median</code> <code>min</code> <code>max</code>, with <code>where col = value and col &gt; n</code> and <code>| round n</code>. <a href="https://github.com/shahaman098/claim-patch">Source</a></p>
+  </footer>
+  <script type="module" src="/main.js"></script>
+</body>
+</html>

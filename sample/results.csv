@@ -1,0 +1,13 @@
+student,group,score,hours,passed
+s01,A,78,6.5,yes
+s02,A,64,4.0,yes
+s03,A,91,8.0,yes
+s04,A,55,3.0,no
+s05,B,82,7.5,yes
+s06,B,47,2.5,no
+s07,B,73,5.0,yes
+s08,B,69,6.0,yes
+s09,C,88,9.0,yes
+s10,C,59,3.5,no
+s11,C,76,5.5,yes
+s12,C,94,8.5,yes
