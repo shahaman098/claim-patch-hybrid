@@ -47,4 +47,8 @@ test("recovers only an exact engine candidate from a malformed pick", () => {
   assert.equal(draft.matches, true);
   assert.throws(() => checkHybridDraft('{"expression":"option max(hours)"}', t94, table, new Set(), shortlist));
   assert.throws(() => checkHybridDraft('{"expression":"option max(score)"}', t94, table, new Set()));
+  const filtered = ["max(score)", "max(score) where passed = yes"];
+  assert.equal(checkHybridDraft('{"expression":"max(score where passed = yes)"}', t94, table, new Set(), filtered).expression,
+    "max(score) where passed = yes");
+  assert.throws(() => checkHybridDraft('{"expression":"max(hours where passed = yes)"}', t94, table, new Set(), filtered));
 });

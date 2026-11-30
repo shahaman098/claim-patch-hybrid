@@ -18,10 +18,14 @@ export function checkHybridDraft(text, number, table, existingIds, candidates = 
   let expression;
   try {
     expression = parseExpr(draft.expression);
+    evaluate(expression, table); // an unknown column only surfaces here
   } catch (error) {
     // A small model sometimes wraps the right shortlist entry in extra syntax.
     // Recover only an exact engine candidate it quoted; anything else stays rejected.
-    const quoted = candidates.filter((c) => draft.expression.includes(c)).sort((a, b) => b.length - a.length)[0];
+    // Also accept a misplaced bracket or spacing: the pick must equal one candidate once both are ignored.
+    const loose = (e) => e.replace(/[\s()]/g, "").toLowerCase();
+    const quoted = candidates.filter((c) => draft.expression.includes(c)).sort((a, b) => b.length - a.length)[0]
+      ?? candidates.find((c) => loose(c) === loose(draft.expression));
     if (!quoted) throw error;
     expression = parseExpr(quoted);
   }

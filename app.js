@@ -153,7 +153,13 @@ for (const box of [csvBox, reportBox]) box.addEventListener("input", () => {
   invalidate();
 });
 let hybridRequest = 0;
-let batch = null;        // { request, items } for the whole-report run
+let batch = null;
+let deviceReady = false;  // set from LanguageModel.availability() on load and after Prepare
+
+// Offer an explicit, opt-in cloud run whenever Device only cannot run here.
+function updateCloudOffer() {
+  $("btn-hybrid-batch-cloud").hidden = hybridPolicy.value !== "device" || deviceReady;
+}        // { request, items } for the whole-report run
 const hybridPolicy = $("hybrid-policy");
 
 function showHybridPolicy() {
@@ -254,6 +260,7 @@ function renderBatch() {
     const where = it.source ? `<span class="where mini ${whereLabel(it.source)[0]}">${whereLabel(it.source)[1]}</span>` : "";
     let body;
     if (it.state === "waiting") body = `<span class="pill">waiting</span>`;
+    else if (it.state === "notrun") body = `<span class="pill">not run</span>`;
     else if (it.state === "drafting") body = `<span class="pill">drafting…</span>`;
     else if (it.state === "skip") body = `${where}<span class="pill">not from the data</span> <span class="ctx">Gemini says this number is not calculated from the CSV.</span>`;
     else if (it.state === "match") body = `${where}<span class="pill ok">data gives ${esc(it.draft.computed)}</span> <code>${esc(it.draft.expression)}</code>
@@ -329,13 +336,16 @@ async function runHybridBatch() {
       } catch (e) { it.state = "error"; it.error = e.message; }
     } catch {
       if (request !== hybridRequest) return;
-      it.state = "error";
-      it.error = policy === "device" ? "Device model unavailable." : "Draft unavailable.";
-      for (const rest of items) if (rest.state === "waiting") { rest.state = "error"; rest.error = "Not attempted."; }
-      renderBatch();
-      $("batch-meta").textContent = policy === "device"
-        ? "Stopped: the on-device model is unavailable. Prepare it, or switch to Hybrid."
-        : "Stopped: drafting is unavailable. Check the Firebase setup.";
+      // Nothing was decided about these numbers, so they are shown as not run, never as rejected.
+      for (const rest of items) if (rest.state === "waiting" || rest.state === "drafting") rest.state = "notrun";
+      if (items.every((x) => x.state === "notrun")) $("batch-list").hidden = true; else renderBatch();
+      if (policy === "device") {
+        deviceReady = false;
+        updateCloudOffer();
+        $("batch-meta").textContent = "Gemini Nano isn't ready in this browser, so nothing was sent anywhere. Prepare the on-device model, or choose Run with cloud fallback.";
+      } else {
+        $("batch-meta").textContent = "Stopped: drafting is unavailable. Check the Firebase setup and try again.";
+      }
       $("btn-hybrid-batch").disabled = false;
       return;
     }
@@ -350,11 +360,15 @@ showHybridPolicy();
 hybridPolicy.addEventListener("change", () => {
   invalidateHybridDraft();
   showHybridPolicy();
+  updateCloudOffer();
 });
 const prepareButton = $("btn-hybrid-prepare");
 prepareButton.hidden = !canPrepareOnDevice();
+updateCloudOffer();
 if (canPrepareOnDevice()) {
   globalThis.LanguageModel.availability().then((state) => {
+    deviceReady = state === "available";
+    updateCloudOffer();
     if (state === "available") {
       $("hybrid-status").textContent = "Gemini Nano is ready on this device. Drafts can run without leaving the browser.";
       prepareButton.hidden = true;
@@ -369,6 +383,8 @@ prepareButton.addEventListener("click", async () => {
     const ready = await prepareOnDevice((fraction) => {
       status.textContent = `Preparing the on-device model… ${Math.round(fraction * 100)}%`;
     });
+    deviceReady = ready;
+    updateCloudOffer();
     status.textContent = ready
       ? "On-device model ready. The next draft shows the inference source used."
       : hybridStatusMessage(hybridPolicy.value);
@@ -380,6 +396,11 @@ prepareButton.addEventListener("click", async () => {
 });
 $("btn-hybrid-draft")?.addEventListener("click", runHybridDraft);
 $("btn-hybrid-batch").addEventListener("click", runHybridBatch);
+$("btn-hybrid-batch-cloud").addEventListener("click", () => {
+  hybridPolicy.value = "hybrid";
+  hybridPolicy.dispatchEvent(new Event("change"));
+  void runHybridBatch();
+});
 $("hybrid-sentence").addEventListener("input", invalidateHybridDraft);
 
 loadSample();
