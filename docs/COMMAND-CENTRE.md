@@ -84,13 +84,15 @@ Likely judge questions:
 
 ## M. Demo script (under 3 minutes, desktop Chrome, live project)
 
-1. **0:00** "This report was written before the data changed. Which numbers are wrong?" Press Check: two claims are stale.
-2. **0:20** Paste a sentence with an untagged number. Device only is selected. Press Prepare on-device model, then Draft. The **green badge reads "Ran on this device (Gemini Nano)"**. The tag appears, and "Calculation matches 72.0" confirms it.
-3. **0:55** Switch to Hybrid with cloud fallback and paste a longer sentence. The **amber badge reads "Ran in the cloud (Gemini)"**. Show the route and source line.
-4. **1:20** Paste a sentence whose number is wrong. The calculation gives a different value and the app asks for review. "The model drafts and your data decides."
-5. **1:40** Insert the tag, then Apply. Only stale values change. Show the audit log download.
-6. **2:05** Open the Firebase console and show the Firestore `hybridRuns` records for both routes. Mention that App Check is on.
-7. **2:30** Close: "Private by default, cloud only when you choose, and every number checked against your data."
+Before recording, open the live site in your own Chrome, select Device only, press Prepare on-device model and wait for "Gemini Nano is ready". Then reload so the sample is fresh.
+
+1. **0:00 Problem.** "This report was written before the data changed. Which numbers are wrong, and which numbers are even from the data?" Press **1. Check claims**: 2 of 6 are stale.
+2. **0:20 Headline.** With Device only selected, press **✦ AI-tag the whole report**. The 8 rows fill in, each with a green **on device** chip. Read it out: "4 verified: 12 is count(), 75% is the pass rate, 94 is the top score, 5.75 is mean hours. Room 214 and the weeks are not from the data. Gemini Nano decided that without the report leaving this laptop."
+3. **0:55 Trust loop.** "The engine lists the calculations that reproduce each number. Gemini picks what the sentence means. Then the browser recalculates it. Nothing goes in unless the data agrees, and a person inserts it." Press **Insert tag** on each verified row. Check now shows 10 claims.
+4. **1:25 Hybrid.** Switch to **Hybrid with cloud fallback**. Paste a long sentence in the single-sentence box (over about 420 characters, so the cloud is preferred) and press Draft. The amber **"Ran in the cloud (Gemini)"** badge appears, with the route and source line.
+5. **1:50 Fix.** Press **3. Apply checked fixes**. Only the 2 stale values change. Download the audit log.
+6. **2:10 Firebase.** Firebase console: Firestore `hybridRuns` shows both routes with the source. Mention that App Check is enforced on AI Logic.
+7. **2:35 Close.** "Private by default, cloud only when you choose, and every number checked against your data."
 
 ## O. Immediate priorities (in order)
 
@@ -105,3 +107,4 @@ Likely judge questions:
 - 30 Nov 15:40 UTC: Created. Added the device/cloud badge and a label for an inferred inference source. Ran the HackForge review.
 - 30 Nov 15:52 UTC: Firebase added (via amanshah0842, Editor). Web app, AI Logic, App Check (reCAPTCHA Enterprise), Anonymous Auth, Firestore (eur3) and rules set up. Hosting deployed. Live hybrid draft ran in the cloud, App Check passed, and the Firestore audit record was confirmed (route prefer_on_device, source in_cloud). Fixed a stale badge after a policy switch.
 - 30 Nov 16:48 UTC: The device route was verified live on the hosted app in Chrome 158 after the Gemini Nano download (about 3 minutes). The badge read "Ran on this device (Gemini Nano)", the route was only_on_device and the SDK reported on_device. "Calculation matches 72.0" appeared and the audit saved. Firestore holds both route records.
+- 30 Nov 18:20 UTC: Added "AI-tag the whole report". The engine shortlists the calculations that reproduce each number, the model picks the meaning or says the number isn't from the data, the browser verifies, and a person inserts. Verified live: Gemini Nano 8 of 8 correct (4 tagged, 4 set aside); cloud 8 of 8; device-only with no model stops with zero cloud calls. Fixed the footer source link, the page title and the package licence (MIT). Tests 15/15.

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Claim Patch</title>
+  <title>Claim Patch Hybrid</title>
   <meta name="description" content="Keep every number in a Markdown report in step with the CSV it came from.">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -42,8 +42,16 @@
       </select>
       <p id="hybrid-policy-help" class="hint">Device only keeps the draft prompt on this device. The Firebase audit records the route, source, prompt length and time.</p>
       <button id="btn-hybrid-prepare" type="button" hidden>Prepare on-device model</button>
-      <label for="hybrid-sentence">Report sentence with one untagged number</label>
-      <textarea id="hybrid-sentence" rows="3" spellcheck="false" placeholder="Group C averaged 75.3 points in the trial."></textarea>
+      <div class="batch">
+        <div class="row">
+          <button id="btn-hybrid-batch" type="button">✦ AI-tag the whole report</button>
+          <span id="batch-meta" class="hint" role="status"></span>
+        </div>
+        <p class="hint">Gemini proposes a calculation for every untagged number. Your browser recalculates each one on the CSV. Only matches can be inserted, one at a time, after you read them.</p>
+        <ol id="batch-list" hidden></ol>
+      </div>
+      <label for="hybrid-sentence">Or try one sentence with one untagged number</label>
+      <textarea id="hybrid-sentence" rows="3" spellcheck="false" placeholder="Group C averaged 75.3 points in the trial.">The highest score in the study was 94.</textarea>
       <div class="row">
         <button id="btn-hybrid-draft" type="button">Draft claim tag</button>
         <span id="hybrid-where" class="where" hidden></span>
@@ -89,7 +97,7 @@
   </main>
 
   <footer>
-    <p>Calculations: <code>count()</code> <code>share()</code> <code>sum</code> <code>mean</code> <code>median</code> <code>min</code> <code>max</code>, with <code>where col = value and col &gt; n</code> and <code>| round n</code>. <a href="https://github.com/shahaman098/claim-patch">Source</a></p>
+    <p>Calculations: <code>count()</code> <code>share()</code> <code>sum</code> <code>mean</code> <code>median</code> <code>min</code> <code>max</code>, with <code>where col = value and col &gt; n</code> and <code>| round n</code>. <a href="https://github.com/shahaman098/claim-patch-hybrid">Source</a></p>
   </footer>
   <script type="module" src="/main.js"></script>
 </body>

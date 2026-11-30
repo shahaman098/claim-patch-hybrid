@@ -2,6 +2,7 @@ import { apply, check, discover, findClaims, parseCSV, tag, untaggedNumbers } fr
 import { SAMPLE_CSV, SAMPLE_REPORT } from "./sample/samples.js";
 import { canPrepareOnDevice, draftClaimTag, hybridStatusMessage, prepareOnDevice } from "./src/hybridAssistant.js";
 import { checkHybridDraft } from "./src/hybridDraft.js";
+import { draftTargets, shiftTargets } from "./src/reportTargets.js";
 
 const $ = (id) => document.getElementById(id);
 const csvBox = $("csv"), reportBox = $("report"), statusEl = $("status");
@@ -152,6 +153,7 @@ for (const box of [csvBox, reportBox]) box.addEventListener("input", () => {
   invalidate();
 });
 let hybridRequest = 0;
+let batch = null;        // { request, items } for the whole-report run
 const hybridPolicy = $("hybrid-policy");
 
 function showHybridPolicy() {
@@ -164,6 +166,10 @@ function showHybridPolicy() {
 
 function invalidateHybridDraft() {
   hybridRequest++;
+  batch = null;
+  $("batch-list").hidden = true;
+  $("batch-meta").textContent = "";
+  $("btn-hybrid-batch").disabled = false;
   $("hybrid-output").hidden = true;
   $("hybrid-check").hidden = true;
   $("hybrid-where").hidden = true;
@@ -192,7 +198,10 @@ async function runHybridDraft() {
   $("hybrid-where").hidden = true;
   $("hybrid-meta").textContent = "Drafting…";
   try {
-    const { text, source, sourceReported, route, audit } = await draftClaimTag({ sentence, columns: table.columns, policy });
+    let candidates = [];
+    try { candidates = discover(sentence, csvBox.value)[0]?.matches ?? []; } catch { /* leads are optional */ }
+    const target = numbers[0].text + (numbers[0].isPct ? "%" : "");
+    const { text, source, sourceReported, route, audit } = await draftClaimTag({ sentence, columns: table.columns, policy, target, candidates });
     if (request !== hybridRequest) return;
     const attribution = `route: ${route} · source: ${source}${sourceReported ? "" : " (not reported by SDK; inferred from route)"}`;
     const where = $("hybrid-where");
@@ -229,6 +238,105 @@ async function runHybridDraft() {
   }
 }
 
+const whereLabel = (source) => source === "on_device" ? ["device", "on device"]
+  : source === "in_cloud" ? ["cloud", "cloud"] : ["unknown", "source not reported"];
+
+function renderBatch() {
+  if (!batch) return;
+  $("batch-list").hidden = false;
+  $("batch-list").innerHTML = batch.items.map((it, i) => {
+    const num = `<strong>${esc(it.text)}${it.isPct ? "%" : ""}</strong> <span class="ctx">line ${it.line} · ${esc(it.sentence)}</span>`;
+    const where = it.source ? `<span class="where mini ${whereLabel(it.source)[0]}">${whereLabel(it.source)[1]}</span>` : "";
+    let body;
+    if (it.state === "waiting") body = `<span class="pill">waiting</span>`;
+    else if (it.state === "drafting") body = `<span class="pill">drafting…</span>`;
+    else if (it.state === "skip") body = `${where}<span class="pill">not from the data</span> <span class="ctx">Gemini says this number is not calculated from the CSV.</span>`;
+    else if (it.state === "match") body = `${where}<span class="pill ok">data gives ${esc(it.draft.computed)}</span> <code>${esc(it.draft.expression)}</code>
+      <button data-insert="${i}" type="button">Insert tag</button>`;
+    else if (it.state === "inserted") body = `${where}<span class="pill ok">inserted</span> <code>${esc(it.draft.expression)}</code>`;
+    else if (it.state === "mismatch") body = `${where}<span class="pill error">rejected</span> <code>${esc(it.draft.expression)}</code>
+      <span class="ctx">gives ${esc(it.draft.computed)}, the report says ${esc(it.draft.reported)}. Not offered for insertion.</span>`;
+    else body = `${where}<span class="pill error">rejected</span> <span class="ctx">${esc(it.error)}</span>`;
+    return `<li class="b-${it.state}"><div>${num}</div><div class="row">${body}</div></li>`;
+  }).join("");
+  $("batch-list").querySelectorAll("button[data-insert]").forEach((btn) =>
+    btn.addEventListener("click", () => insertBatchItem(Number(btn.dataset.insert))));
+}
+
+function insertBatchItem(i) {
+  const it = batch?.items[i];
+  if (!it || it.state !== "match") return;
+  try {
+    const before = reportBox.value;
+    reportBox.value = tag(before, it, it.draft.expression, it.draft.id);
+    const added = reportBox.value.length - before.length;
+    const shifted = shiftTargets(batch.items, it.end, added);
+    batch.items = batch.items.map((item, j) => ({ ...item, start: shifted[j].start, end: shifted[j].end }));
+    it.state = "inserted";
+    batch.items[i] = { ...batch.items[i], state: "inserted" };
+    // Ids already used must not be reused by later drafts.
+    for (const other of batch.items) {
+      if (other.state === "match" && other.draft.id === it.draft.id) {
+        other.state = "error"; other.error = "Its id is now taken. Run the AI pass again.";
+      }
+    }
+    say(`Inserted ${it.text}${it.isPct ? "%" : ""} as ${it.draft.expression}. Check now covers it.`, "good");
+    renderBatch();
+    preview = null;
+    void runCheck();
+  } catch (e) { say(e.message, "bad"); }
+}
+
+async function runHybridBatch() {
+  invalidateHybridDraft();
+  let table;
+  try { table = parseCSV(csvBox.value); } catch (e) { $("batch-meta").textContent = e.message; return; }
+  const items = draftTargets(reportBox.value).map((t) => ({ ...t, state: "waiting" }));
+  if (!items.length) { $("batch-meta").textContent = "No untagged numbers in the report."; return; }
+  const request = hybridRequest;
+  const policy = hybridPolicy.value;
+  batch = { request, items };
+  $("btn-hybrid-batch").disabled = true;
+  renderBatch();
+  const ids = new Set(findClaims(reportBox.value).map((c) => c.id));
+  // The engine narrows each number to the calculations that reproduce it; the model picks the meaning.
+  const leads = new Map(discover(reportBox.value, csvBox.value).map((f) => [f.start, f.matches]));
+  let device = 0, cloud = 0;
+  for (const it of items) {
+    if (request !== hybridRequest) return;
+    it.state = "drafting"; renderBatch();
+    $("batch-meta").textContent = `Drafting ${items.indexOf(it) + 1} of ${items.length}…`;
+    try {
+      const target = it.text + (it.isPct ? "%" : "");
+      const { text, source } = await draftClaimTag({ sentence: it.sentence, columns: table.columns, policy, target,
+        candidates: leads.get(it.start) ?? [] });
+      if (request !== hybridRequest) return;
+      it.source = source;
+      if (source === "on_device") device++; else if (source === "in_cloud") cloud++;
+      try {
+        const draft = checkHybridDraft(text, it, table, ids);
+        if (draft.skip) it.state = "skip";
+        else { it.draft = draft; it.state = draft.matches ? "match" : "mismatch"; if (draft.matches) ids.add(draft.id); }
+      } catch (e) { it.state = "error"; it.error = e.message; }
+    } catch {
+      if (request !== hybridRequest) return;
+      it.state = "error";
+      it.error = policy === "device" ? "Device model unavailable." : "Draft unavailable.";
+      for (const rest of items) if (rest.state === "waiting") { rest.state = "error"; rest.error = "Not attempted."; }
+      renderBatch();
+      $("batch-meta").textContent = policy === "device"
+        ? "Stopped: the on-device model is unavailable. Prepare it, or switch to Hybrid."
+        : "Stopped: drafting is unavailable. Check the Firebase setup.";
+      $("btn-hybrid-batch").disabled = false;
+      return;
+    }
+    renderBatch();
+  }
+  const count = (s) => items.filter((it) => it.state === s).length;
+  $("batch-meta").textContent = `${count("match")} verified, ${count("mismatch") + count("error")} rejected, ${count("skip")} not from the data · ${device} on device, ${cloud} in the cloud.`;
+  $("btn-hybrid-batch").disabled = false;
+}
+
 showHybridPolicy();
 hybridPolicy.addEventListener("change", () => {
   invalidateHybridDraft();
@@ -236,6 +344,14 @@ hybridPolicy.addEventListener("change", () => {
 });
 const prepareButton = $("btn-hybrid-prepare");
 prepareButton.hidden = !canPrepareOnDevice();
+if (canPrepareOnDevice()) {
+  globalThis.LanguageModel.availability().then((state) => {
+    if (state === "available") {
+      $("hybrid-status").textContent = "Gemini Nano is ready on this device. Drafts can run without leaving the browser.";
+      prepareButton.hidden = true;
+    }
+  }, () => {});
+}
 prepareButton.addEventListener("click", async () => {
   const status = $("hybrid-status");
   prepareButton.disabled = true;
@@ -254,6 +370,7 @@ prepareButton.addEventListener("click", async () => {
   }
 });
 $("btn-hybrid-draft")?.addEventListener("click", runHybridDraft);
+$("btn-hybrid-batch").addEventListener("click", runHybridBatch);
 $("hybrid-sentence").addEventListener("input", invalidateHybridDraft);
 
 loadSample();

@@ -34,9 +34,13 @@ function pickMode(prompt, policy) {
 function systemInstruction() {
   return [
     "You help authors write Claim Patch tags for numbers in Markdown reports.",
-    "A claim tag looks like: <!-- claim id: mean(score) where group = A | round 1 -->",
-    "Respond with JSON only: {\"id\":\"short_snake_id\",\"expression\":\"mean(col) where ...\"}",
-    "Use only columns that appear in the provided CSV column list.",
+    "A claim tag says how a number was calculated from a CSV.",
+    "Respond with JSON only, in the form {\"id\":\"short_snake_id\",\"expression\":\"...\"}.",
+    "Expression grammar: count(), share() (percentage of rows), sum(c), mean(c), median(c), min(c), max(c),",
+    "where c is a real CSV column name, optionally followed by: where c = value and c > n, then | round n.",
+    "Examples: count() | max(score) | mean(hours) where group = B | round 1 | share() where passed = yes.",
+    "When candidate calculations are listed, copy the one the sentence means exactly.",
+    "If the target number is not calculated from the CSV (how many weeks the study ran, a room, a date, an ID), respond {\"expression\":null}.",
   ].join(" ");
 }
 
@@ -61,11 +65,14 @@ export async function prepareOnDevice(onProgress) {
   return await globalThis.LanguageModel.availability() === "available";
 }
 
-export async function draftClaimTag({ sentence, columns, policy = "device" }) {
+export async function draftClaimTag({ sentence, columns, policy = "device", target, candidates = [] }) {
   const prompt = [
     `CSV columns: ${JSON.stringify(columns)}`,
-    `Sentence containing a number: ${sentence.trim()}`,
-    "Propose one claim tag for the primary number in the sentence.",
+    `Sentence: ${sentence.trim()}`,
+    `Target number: ${target ?? "the primary number in the sentence"}`,
+    candidates.length
+      ? `Candidate calculations that reproduce the target number on this CSV: ${JSON.stringify(candidates)}. Pick the one the sentence means, or null if none describes it.`
+      : "No simple calculation reproduces this number exactly. Propose the calculation the sentence describes, or null.",
   ].join("\n");
 
   const { mode, route } = pickMode(prompt, policy);

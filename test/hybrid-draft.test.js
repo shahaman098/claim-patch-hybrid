@@ -12,6 +12,7 @@ function draft(document, sentence, ids = []) {
 test("generates the local marker and recalculates the stated number", () => {
   assert.deepEqual(draft({ id: "group_a", expression: "mean(score) where group = A", suggestion: "ignored" },
     "Group A averaged 74.0 points."), {
+    id: "group_a", expression: "mean(score) where group = A",
     marker: "<!-- claim group_a: mean(score) where group = A -->",
     computed: "74.0", reported: "74.0", matches: true,
   });

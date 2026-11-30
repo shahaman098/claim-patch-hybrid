@@ -9,6 +9,9 @@ export function checkHybridDraft(text, number, table, existingIds) {
   } catch {
     throw new Error("The model did not return a readable claim draft.");
   }
+  if (draft && typeof draft === "object" && draft.expression === null) {
+    return { skip: true, reported: number.text + (number.isPct ? "%" : "") };
+  }
   if (typeof draft?.expression !== "string" || /<!--|-->|[\r\n]/.test(draft.expression)) {
     throw new Error("The model did not return a usable claim calculation.");
   }
@@ -23,6 +26,7 @@ export function checkHybridDraft(text, number, table, existingIds) {
   const id = typeof draft.id === "string" && /^[a-z][a-z0-9_]{0,39}$/.test(draft.id) && !existingIds.has(draft.id)
     ? draft.id : suggestId(canonical, existingIds);
   return {
+    id, expression: canonical,
     marker: `<!-- claim ${id}: ${canonical} -->`,
     computed: computed + (number.isPct ? "%" : ""),
     reported: number.text + (number.isPct ? "%" : ""),
