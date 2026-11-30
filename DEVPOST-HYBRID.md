@@ -1,61 +1,44 @@
-# Devpost submission: Claim Patch Hybrid (#BuildHybridAI 2026)
+# Claim Patch Hybrid
 
-## Title
+**Tagline**
 
-Claim Patch Hybrid
+Catch stale numbers in Markdown reports. Gemini suggests the calculation, your browser checks the CSV, and you approve the change.
 
-## Tagline
-
-The model drafts and your data decides. Gemini Nano tags report numbers on your device, and the browser checks each one against the CSV.
-
-## Platform
+**Platform**
 
 Web (Chrome)
 
 ## Inspiration
 
-Reports, theses and project updates quote numbers from a dataset. When the data changes, some of those numbers go stale, and nobody knows which. Claim Patch already fixed that for numbers tagged with a calculation. But tagging an existing report by hand is slow, and the data is often unpublished. That makes it something you'd rather not paste into a cloud chatbot.
+A research assistant reruns an analysis and exports a fresh CSV. The report still quotes the old numbers. Finding them means checking each sentence against a spreadsheet and reconstructing the calculation behind it. The report may also contain results that are too early to share with a cloud service.
 
 ## What it does
 
-- **Check and fix (existing engine).** Each tagged number carries its calculation, for example `mean(score) where group = C | round 1`. Check recalculates every claim from the CSV. Apply rewrites only the stale values and refuses if the report or the data changed since the preview.
-- **AI-tag the whole report (new, the headline feature).** One click and Firebase AI Logic goes through every untagged number in the report. For each one, the Claim Patch engine first lists the calculations on the CSV that reproduce it. Gemini then reads the sentence and picks the one it means, or says the number is not from the data (a room number, a week, the study length). The browser recalculates every pick. Only verified matches get an Insert button, and a person inserts each one. On the sample report it tagged all 4 data figures (12, 75%, 94, 5.75) and set aside all 4 non-data numbers. That held both on Gemini Nano on the device and on Gemini in the cloud.
-- **Single-sentence assistant (new).** Paste a sentence with an untagged number. Firebase AI Logic asks Gemini to propose the calculation that produced it, using only the sentence and the CSV column names.
-  - **Device only** (default): runs on Gemini Nano in Chrome. If the on-device model is unavailable, it refuses and makes no cloud call.
-  - **Hybrid with cloud fallback** (opt-in): prefers the device for short prompts and Gemini in the cloud for longer ones.
-  - A badge shows where each draft actually ran ("Ran on this device (Gemini Nano)" or "Ran in the cloud (Gemini)"), using the SDK's reported inference source.
-- **Verification loop.** The browser recomputes the proposed calculation on the local CSV and shows whether it reproduces the number in the sentence. Nothing is inserted until the user confirms. CSV rows never leave the browser.
-- **Audit.** Each run writes the route, the actual inference source, the prompt length and a server timestamp to Firestore. Security rules allow only well-formed creates, reject a cloud source on the device-only route, and deny reads, updates and deletes from clients.
+Open a Markdown report and its CSV, then select **AI-tag the whole report**. The browser finds formulas that could explain each unlinked number. Gemini uses the surrounding sentence to choose a candidate or flag the number as unrelated. The browser reruns each proposed formula against the actual CSV. The author reviews its meaning and can insert a tag when the value matches. That tag stays with the Markdown, so the next CSV revision can be checked without asking the model again.
 
-## How we built it
+The bundled revision-study example starts with six tagged claims. Check identifies two stale values. Group C's mean score changes from **75.3 to 79.3** and its average revision time changes from **7.1 to 6.6** hours. Apply updates those two values. The app rechecks the report, finds **zero stale claims**, and exports the corrected Markdown and a change log.
 
-- `src/hybridAssistant.js`: `getAI`, `GoogleAIBackend` and `getGenerativeModel` with `ONLY_ON_DEVICE`, `PREFER_ON_DEVICE` and `PREFER_IN_CLOUD`. Device-only checks Chrome's `LanguageModel` availability before creating or calling the model.
-- `src/firebaseApp.js`: App Check with reCAPTCHA Enterprise, Anonymous Authentication, and the Firestore `hybridRuns` audit.
-- `src/hybridDraft.js`: parses the model's proposal (or its "not from the data" answer) and recalculates it with the deterministic Claim Patch engine.
-- `src/reportTargets.js`: finds each untagged number, extracts the sentence a reader sees, and keeps positions correct as tags are inserted.
-- **Design choice: the engine narrows, the model chooses, the data decides.** Asking a small on-device model to write a calculation from scratch gave 1 usable answer out of 8 in our first live run. Giving it the engine's shortlist and asking it to pick the meaning gave 8 correct decisions out of 8 on Gemini Nano.
-- `firestore.rules`: an audit log that only accepts creates.
-- Tests: Node's test runner (15 tests). Firebase Auth and Firestore emulator tests for the audit rules. A browser SDK fixture with synthetic model responses proves device-only makes zero cloud calls when the model is missing.
+## How we use Firebase
 
-## Built during the submission period
+Device only is the default. In supported desktop Chrome, Firebase AI Logic runs Gemini Nano to draft tags from report sentences. If Nano is unavailable, the app asks the user to prepare it or select Hybrid with cloud fallback. With Hybrid selected, Gemini may receive the sentence, target number, column names, and candidate formulas, which can include category labels. The assistant shows the inference source. CSV rows stay in the browser, where calculations, review, and patching happen.
 
-Claim Patch (the deterministic check, discover and apply engine) existed before the hackathon. During the submission period I added the Firebase AI Logic hybrid assistant, whole-report AI tagging with per-number verification, device-only and hybrid routing, the inference-source badge, the CSV verification of model drafts, App Check, Anonymous Auth, the Firestore audit and its security rules, the emulator verification and the SDK fixtures.
+The cloud configuration uses Firebase App Check with reCAPTCHA Enterprise. Anonymous Firebase Auth and Firestore record routing metadata such as route, inference source, prompt length, and time. The audit excludes report sentences and CSV rows. Rules validate the record on creation and restrict client access.
 
-## Challenges
+## What we built during the hackathon
 
-- Keeping device-only honest. Without an on-device model, the SDK could dispatch to its cloud transport. So the app checks availability itself, and a non-device source on that route is treated as an error.
-- Model output is a proposal, not an answer. Every draft is recomputed against the data before a person sees an "insert" option.
+[Claim Patch](https://github.com/shahaman098/claim-patch) already had the local Markdown/CSV checker, manual discovery, patching and export. During BuildHybridAI we added the Firebase AI Logic assistant, device-only and opt-in hybrid routes, report-wide draft review, local verification of each model proposal, visible inference-source badges, and the Firebase App Check, Auth and Firestore integration.
 
-## What's next
+## What we learned
 
-Explaining stale numbers in plain language on the device, a CLI that fails CI when a report goes stale, and Android using the same Firebase AI Logic hybrid API.
+On the bundled example, a run on each route produced four usable drafts, including a locally checked 75% pass rate. The room number and other incidental figures were skipped or rejected. Multiple formulas can still yield the same result. The highest score is 94 overall and also 94 within Group C. The author checks which calculation the sentence actually means before inserting its tag.
 
-## Built with
+## Try it
 
-firebase-ai-logic, gemini-nano, gemini, firebase-app-check, firebase-auth, cloud-firestore, firebase-hosting, javascript, vite
+The study sample opens automatically. Select **Check claims** to see the two stale values. In the assistant, prepare the on-device model in supported desktop Chrome or select **Hybrid with cloud fallback**, then draft and review a tag. Run **Check claims** and **Apply checked fixes** to export the updated report and change log.
 
-## Links
+- [Live demo](https://claim-patch-hybrid-1130.web.app/)
+- [Public MIT source](https://github.com/shahaman098/claim-patch-hybrid)
 
-- Code: https://github.com/shahaman098/claim-patch-hybrid
-- Live demo: https://claim-patch-hybrid-1130.web.app (desktop Chrome; Device only needs Chrome's built-in Gemini Nano, Hybrid works in any recent Chrome)
-- Video: (YouTube URL)
+**Built with**
+
+Firebase AI Logic, Gemini Nano, Gemini, Firebase App Check, Firebase Authentication, Cloud Firestore, Firebase Hosting, JavaScript, Vite.
