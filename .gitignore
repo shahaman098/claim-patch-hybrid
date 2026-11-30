@@ -7,3 +7,4 @@ firestore-debug.log
 .playwright-mcp/
 .hackforge/
 .firebase/
+.codex-run/
