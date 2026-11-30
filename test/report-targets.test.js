@@ -37,3 +37,14 @@ test("a null expression means the number is not from the data", () => {
   const room = draftTargets(SAMPLE_REPORT).find((t) => t.text === "214");
   assert.deepEqual(checkHybridDraft('{"expression": null}', room, table, new Set()), { skip: true, reported: "214" });
 });
+
+test("recovers only an exact engine candidate from a malformed pick", () => {
+  const table = parseCSV(SAMPLE_CSV);
+  const t94 = draftTargets(SAMPLE_REPORT).find((t) => t.text === "94");
+  const shortlist = ["max(score)", "max(score) where group = C"];
+  const draft = checkHybridDraft('{"expression":"option max(score)"}', t94, table, new Set(), shortlist);
+  assert.equal(draft.expression, "max(score)");
+  assert.equal(draft.matches, true);
+  assert.throws(() => checkHybridDraft('{"expression":"option max(hours)"}', t94, table, new Set(), shortlist));
+  assert.throws(() => checkHybridDraft('{"expression":"option max(score)"}', t94, table, new Set()));
+});

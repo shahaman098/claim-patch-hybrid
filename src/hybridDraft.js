@@ -1,6 +1,6 @@
 import { evaluate, formatExpr, formatLike, parseExpr, suggestId } from "./claimpatch.js";
 
-export function checkHybridDraft(text, number, table, existingIds) {
+export function checkHybridDraft(text, number, table, existingIds, candidates = []) {
   const trimmed = text.trim();
   const fenced = trimmed.match(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i);
   let draft;
@@ -15,7 +15,16 @@ export function checkHybridDraft(text, number, table, existingIds) {
   if (typeof draft?.expression !== "string" || /<!--|-->|[\r\n]/.test(draft.expression)) {
     throw new Error("The model did not return a usable claim calculation.");
   }
-  const expression = parseExpr(draft.expression);
+  let expression;
+  try {
+    expression = parseExpr(draft.expression);
+  } catch (error) {
+    // A small model sometimes wraps the right shortlist entry in extra syntax.
+    // Recover only an exact engine candidate it quoted; anything else stays rejected.
+    const quoted = candidates.filter((c) => draft.expression.includes(c)).sort((a, b) => b.length - a.length)[0];
+    if (!quoted) throw error;
+    expression = parseExpr(quoted);
+  }
   if (number.isPct !== (expression.fn === "share")) {
     throw new Error("The draft uses the wrong unit for the number in the sentence.");
   }

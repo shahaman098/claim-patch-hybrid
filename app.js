@@ -217,12 +217,17 @@ async function runHybridDraft() {
       }
     });
     try {
-      const draft = checkHybridDraft(text, numbers[0], table, existingIds);
-      showReview(draft.matches
-        ? `Calculation matches ${draft.computed}. Confirm it describes the sentence before inserting the tag.`
-        : `Calculation gives ${draft.computed}. The sentence says ${draft.reported}. Review before inserting.`);
-      $("hybrid-output").hidden = false;
-      $("hybrid-output").textContent = draft.marker;
+      const draft = checkHybridDraft(text, numbers[0], table, existingIds, candidates);
+      if (draft.skip) {
+        showReview(`Gemini says ${draft.reported} is not calculated from the CSV, so there is no tag to add.`);
+      } else if (!draft.matches) {
+        // A tag whose value disagrees with the sentence is never offered for copying.
+        showReview(`Rejected: ${draft.expression} gives ${draft.computed}, but the sentence says ${draft.reported}. No tag offered.`);
+      } else {
+        showReview(`Calculation matches ${draft.computed}. Confirm it describes the sentence before inserting the tag.`);
+        $("hybrid-output").hidden = false;
+        $("hybrid-output").textContent = draft.marker;
+      }
     } catch (error) {
       showReview(error.message);
     }
@@ -270,10 +275,12 @@ function insertBatchItem(i) {
     const before = reportBox.value;
     reportBox.value = tag(before, it, it.draft.expression, it.draft.id);
     const added = reportBox.value.length - before.length;
-    const shifted = shiftTargets(batch.items, it.end, added);
-    batch.items = batch.items.map((item, j) => ({ ...item, start: shifted[j].start, end: shifted[j].end }));
+    // Shift positions in place: runHybridBatch holds these same objects and keeps updating them.
+    shiftTargets(batch.items, it.end, added).forEach((moved, j) => {
+      batch.items[j].start = moved.start;
+      batch.items[j].end = moved.end;
+    });
     it.state = "inserted";
-    batch.items[i] = { ...batch.items[i], state: "inserted" };
     // Ids already used must not be reused by later drafts.
     for (const other of batch.items) {
       if (other.state === "match" && other.draft.id === it.draft.id) {
@@ -291,7 +298,10 @@ async function runHybridBatch() {
   invalidateHybridDraft();
   let table;
   try { table = parseCSV(csvBox.value); } catch (e) { $("batch-meta").textContent = e.message; return; }
-  const items = draftTargets(reportBox.value).map((t) => ({ ...t, state: "waiting" }));
+  let leads;
+  try { leads = new Map(discover(reportBox.value, csvBox.value).map((f) => [f.start, f.matches])); }
+  catch (e) { $("batch-meta").textContent = e.message; return; }
+  const items = draftTargets(reportBox.value).map((t) => ({ ...t, state: "waiting", candidates: leads.get(t.start) ?? [] }));
   if (!items.length) { $("batch-meta").textContent = "No untagged numbers in the report."; return; }
   const request = hybridRequest;
   const policy = hybridPolicy.value;
@@ -299,8 +309,7 @@ async function runHybridBatch() {
   $("btn-hybrid-batch").disabled = true;
   renderBatch();
   const ids = new Set(findClaims(reportBox.value).map((c) => c.id));
-  // The engine narrows each number to the calculations that reproduce it; the model picks the meaning.
-  const leads = new Map(discover(reportBox.value, csvBox.value).map((f) => [f.start, f.matches]));
+  // The engine narrowed each number to the calculations that reproduce it; the model picks the meaning.
   let device = 0, cloud = 0;
   for (const it of items) {
     if (request !== hybridRequest) return;
@@ -309,12 +318,12 @@ async function runHybridBatch() {
     try {
       const target = it.text + (it.isPct ? "%" : "");
       const { text, source } = await draftClaimTag({ sentence: it.sentence, columns: table.columns, policy, target,
-        candidates: leads.get(it.start) ?? [] });
+        candidates: it.candidates });
       if (request !== hybridRequest) return;
       it.source = source;
       if (source === "on_device") device++; else if (source === "in_cloud") cloud++;
       try {
-        const draft = checkHybridDraft(text, it, table, ids);
+        const draft = checkHybridDraft(text, it, table, ids, it.candidates);
         if (draft.skip) it.state = "skip";
         else { it.draft = draft; it.state = draft.matches ? "match" : "mismatch"; if (draft.matches) ids.add(draft.id); }
       } catch (e) { it.state = "error"; it.error = e.message; }
@@ -333,7 +342,7 @@ async function runHybridBatch() {
     renderBatch();
   }
   const count = (s) => items.filter((it) => it.state === s).length;
-  $("batch-meta").textContent = `${count("match")} verified, ${count("mismatch") + count("error")} rejected, ${count("skip")} not from the data · ${device} on device, ${cloud} in the cloud.`;
+  $("batch-meta").textContent = `${count("match") + count("inserted")} verified, ${count("mismatch") + count("error")} rejected, ${count("skip")} not from the data · ${device} on device, ${cloud} in the cloud.`;
   $("btn-hybrid-batch").disabled = false;
 }
 
