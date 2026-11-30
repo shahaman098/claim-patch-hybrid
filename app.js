@@ -166,6 +166,7 @@ function invalidateHybridDraft() {
   hybridRequest++;
   $("hybrid-output").hidden = true;
   $("hybrid-check").hidden = true;
+  $("hybrid-where").hidden = true;
   $("hybrid-meta").textContent = "";
 }
 
@@ -188,11 +189,18 @@ async function runHybridDraft() {
   const request = hybridRequest;
   const policy = hybridPolicy.value;
   $("btn-hybrid-draft").disabled = true;
+  $("hybrid-where").hidden = true;
   $("hybrid-meta").textContent = "Drafting…";
   try {
-    const { text, source, route, audit } = await draftClaimTag({ sentence, columns: table.columns, policy });
+    const { text, source, sourceReported, route, audit } = await draftClaimTag({ sentence, columns: table.columns, policy });
     if (request !== hybridRequest) return;
-    const attribution = `route: ${route} · source: ${source}`;
+    const attribution = `route: ${route} · source: ${source}${sourceReported ? "" : " (not reported by SDK; inferred from route)"}`;
+    const where = $("hybrid-where");
+    const kind = source === "on_device" ? "device" : source === "in_cloud" ? "cloud" : "unknown";
+    where.className = `where ${kind}`;
+    where.textContent = kind === "device" ? "Ran on this device (Gemini Nano)"
+      : kind === "cloud" ? "Ran in the cloud (Gemini)" : "Inference location not reported";
+    where.hidden = false;
     $("hybrid-meta").textContent = `${attribution} · audit pending`;
     void audit.then((saved) => {
       if (request === hybridRequest) {

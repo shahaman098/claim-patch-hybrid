@@ -9,7 +9,8 @@
 </head>
 <body>
   <header>
-    <h1>Claim Patch</h1>
+    <span class="eyebrow"><span class="dot" aria-hidden="true"></span>Firebase AI Logic · on-device first, cloud when you choose</span>
+    <h1>Claim Patch <span class="grad">Hybrid</span></h1>
     <p>Check report figures against a CSV. Draft claim tags with Firebase AI Logic when you need a starting point.</p>
   </header>
 
@@ -32,7 +33,7 @@
     </section>
 
     <section class="out hybrid">
-      <h2>Hybrid AI claim assistant</h2>
+      <h2><span class="spark" aria-hidden="true">✦</span> Hybrid AI claim assistant</h2>
       <p id="hybrid-status" class="hint" role="status"></p>
       <label for="hybrid-policy">Draft inference</label>
       <select id="hybrid-policy" aria-describedby="hybrid-policy-help">
@@ -45,6 +46,7 @@
       <textarea id="hybrid-sentence" rows="3" spellcheck="false" placeholder="Group C averaged 75.3 points in the trial."></textarea>
       <div class="row">
         <button id="btn-hybrid-draft" type="button">Draft claim tag</button>
+        <span id="hybrid-where" class="where" hidden></span>
         <span id="hybrid-meta" role="status"></span>
       </div>
       <p id="hybrid-check" class="hint" role="status" hidden></p>

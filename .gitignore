@@ -4,3 +4,6 @@ dist/
 firebase-debug.log
 firestore-debug.log
 .DS_Store
+.playwright-mcp/
+.hackforge/
+.firebase/

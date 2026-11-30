@@ -90,6 +90,9 @@ export async function draftClaimTag({ sentence, columns, policy = "device" }) {
   );
 
   const text = result.response?.text?.() ?? "";
+  // Device-only mode passed the availability check above, so a missing SDK label
+  // is recorded as on_device. The UI says when the label was inferred.
+  const sourceReported = Boolean(result.response?.inferenceSource);
   const source = result.response?.inferenceSource ?? (localOnly ? "on_device" : "unknown");
   if (localOnly && source !== "on_device") {
     throw new Error("The SDK returned a different inference source.");
@@ -99,5 +102,5 @@ export async function draftClaimTag({ sentence, columns, policy = "device" }) {
     .then(({ db }) => logHybridRun(db, { route, inferenceSource: source, promptChars: prompt.length }))
     .then(() => true, () => false);
 
-  return { text, source, route, audit };
+  return { text, source, sourceReported, route, audit };
 }
