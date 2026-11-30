@@ -4,6 +4,24 @@ Claim Patch keeps numbers in a Markdown report aligned with a CSV. **Claim Patch
 
 Built for [#BuildHybridAI 2026](https://firebasehybridaihackathon.devpost.com/).
 
+**Live demo:** https://claim-patch-hybrid-1130.web.app (desktop Chrome).
+
+## How the AI is used
+
+**AI-tag the whole report.** For every untagged number in the report:
+
+1. The engine lists the calculations on the CSV that reproduce it.
+2. Gemini reads the sentence and picks the one it means. It can also say the number is not from the data, such as a room number or a week.
+3. The browser recalculates the pick.
+4. Only verified matches can be inserted, and a person inserts each one.
+
+On the sample, the result was the same on Gemini Nano (on device) and on Gemini in the cloud:
+
+- It tagged the 4 data figures: 12, 75%, 94 and 5.75.
+- It set aside all 4 numbers that are not from the data.
+
+In **Device only** mode, the report never leaves the browser. A badge and the Firestore audit record show where each draft actually ran.
+
 ## Hybrid stack
 
 - **Web (Chrome)** Firebase AI Logic with Gemini Nano and an explicit hybrid option
