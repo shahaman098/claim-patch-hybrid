@@ -1,38 +1,20 @@
 # BuildHybridAI 2026 submission notes
 
-## Project
+**Claim Patch Hybrid** helps research assistants reconcile a Markdown report with a revised CSV. The existing [Claim Patch](https://github.com/shahaman098/claim-patch) engine checks, links, patches, and exports claims locally. The hackathon work adds Firebase AI Logic, a whole-report review queue, Gemini Nano and cloud inference, local verification of proposed formulas, and the Firebase audit integration.
 
-**Claim Patch Hybrid** extends [Claim Patch](https://github.com/shahaman098/claim-patch) (HackForge-ranked idea, shipped Nov 2026) with Firebase AI Logic hybrid inference for the #BuildHybridAI hackathon.
+## Judge walkthrough
 
-## Existing work and additions during the submission period
+The [hosted app](https://claim-patch-hybrid-1130.web.app/) opens a study report and sample CSV. **Check claims** finds two stale values among six linked claims. Use **AI-tag the whole report** to draft calculations for numbers that still need links. Review and insert a tag, then check and apply the two fixes. Group C's mean moves from 75.3 to 79.3 and average revision time moves from 7.1 to 6.6 hours. The second check shows zero stale claims. Download the patched Markdown and the change log.
 
-| Layer | Before (claim-patch) | Added during submission period |
-| --- | --- | --- |
-| Claim math | Deterministic local engine | unchanged |
-| Data privacy | CSV/report stay in browser | unchanged for check/apply |
-| AI | none at runtime | Firebase AI Logic hybrid assistant |
-| Firebase | none | App Check, Anonymous Auth, Firestore audit log |
-| Routing | n/a | Device-only default. The hybrid option prefers Gemini Nano for short prompts and cloud Gemini for longer prompts. |
+Choose **Device only** in supported desktop Chrome for Gemini Nano, or opt into **Hybrid with cloud fallback**. On both routes the browser recomputes each candidate on the CSV. Cloud inference can receive the selected sentence, target number, column names, and candidate formulas with category labels. The CSV rows stay in the browser.
 
-## Firebase AI Logic
+## Verification
 
-- `src/hybridAssistant.js` uses `getAI`, `GoogleAIBackend` and `getGenerativeModel` with `ONLY_ON_DEVICE`, `PREFER_ON_DEVICE` and `PREFER_IN_CLOUD`. Device-only checks Chrome's model availability before creating or calling the SDK model.
-- `src/firebaseApp.js`: `initializeAppCheck`, anonymous auth, Firestore `hybridRuns` collection
-- `src/hybridDraft.js`: checks the returned expression and recalculates it from the local CSV before displaying the proposed tag
-- `firestore.rules`: the audit accepts authenticated creates with route, inference source, prompt length and server time. Clients cannot read or alter those records.
+- The live Nano batch produced four verified formulas with eight device inferences and zero cloud inferences. One invalid duration proposal was rejected locally. The hosted cloud run also produced four verified formulas, with all eight drafts reported in the cloud.
+- The live report was checked, amended and checked again. The patched Markdown was downloadable. Both inference sources were observed on the hosted app.
+- `npm test` passes 16 tests. The production build succeeds. Browser regression checks using synthetic model responses cover insertion during batch drafting, explicit skip results, and mismatched drafts withholding their tag.
+- The controlled Firebase SDK fixture checks device-only refusal when Nano is absent. Auth and Firestore emulator checks cover audit metadata validation and access rules. Live Gemini use is demonstrated separately.
 
-## Local testing evidence
+## Submission
 
-The browser exercised the Firebase AI Logic Web SDK using controlled model responses. Device-only produced zero cloud inference calls when the browser model was absent, unavailable or removed during the readiness check. Explicit hybrid fallback succeeded. The Firebase Auth and Firestore emulators accepted the device-only and hybrid audit records and rejected invalid combinations. The stored records contained exactly the four audit fields. The final video needs results from the configured Gemini Nano and cloud models.
-
-## Still required before Devpost submit
-
-1. Create Firebase project; enable AI Logic, App Check (reCAPTCHA Enterprise), Auth, Firestore
-2. Copy `.env.example` to `.env.local` (gitignored)
-3. Run `npm run build`. Include the public source URL and reproducible testing instructions. A public hosted build is encouraged by the rules.
-4. Record a public YouTube demo of at most three minutes showing both hybrid routes and the claim check.
-5. Complete the Devpost submission for Web (Chrome).
-
-## Sprint 3 quota
-
-The official timeline closes submissions on 30 November at 14:00 PST (22:00 GMT). The optional last quota-request window closed on 25 November at 10:00 PST. [Official timeline](https://firebasehybridaihackathon.devpost.com/details/dates) · [Rules](https://firebasehybridaihackathon.devpost.com/rules)
+Use [the Devpost copy](DEVPOST-HYBRID.md), the [public MIT source](https://github.com/shahaman098/claim-patch-hybrid), and the hosted URL. The 97-second demo was captured from the hosted app and has English narration and captions. Devpost requires its YouTube URL to be public. Verify public source parity and the final submission receipt before the 30 November deadline at **22:00 GMT**. [Rules](https://firebasehybridaihackathon.devpost.com/rules) · [Official schedule](https://firebasehybridaihackathon.devpost.com/details/dates)
