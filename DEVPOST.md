@@ -1,5 +1,7 @@
 # Devpost submission: Claim Patch
 
+This draft describes the original deterministic Claim Patch project. See [the BuildHybridAI submission notes](SUBMISSION.md) for the Firebase entry.
+
 ## Title
 
 Claim Patch

@@ -1,19 +1,29 @@
-import { getAI, getGenerativeModel, GoogleAIBackend, InferenceMode, InferenceSource } from "firebase/ai";
-import { initFirebaseServices, isFirebaseConfigured, logHybridRun } from "./firebaseApp.js";
+import { getAI, getGenerativeModel, GoogleAIBackend, InferenceMode } from "firebase/ai";
+import { initializeFirebaseApp, initFirebaseServices, isFirebaseConfigured, logHybridRun } from "./firebaseApp.js";
 
 const SHORT_PROMPT_MAX = 420;
+const models = new Map();
 
-export function hybridStatusMessage() {
+export function canPrepareOnDevice() {
+  return isFirebaseConfigured() && typeof globalThis.LanguageModel?.availability === "function";
+}
+
+export function hybridStatusMessage(policy) {
   if (!isFirebaseConfigured()) {
     return "Hybrid AI: configure .env.local (Firebase AI Logic + App Check).";
   }
-  const nano = typeof LanguageModel !== "undefined";
-  return nano
-    ? "Hybrid AI: Gemini Nano available in this Chrome build."
+  if (policy === "device" && !canPrepareOnDevice()) {
+    return "Device-only drafting needs a browser with on-device AI.";
+  }
+  return canPrepareOnDevice()
+    ? "This browser exposes on-device AI. Prepare the model before trying a device draft."
     : "Hybrid AI: on-device model not available; will use cloud fallback.";
 }
 
-function pickMode(prompt) {
+function pickMode(prompt, policy) {
+  if (policy !== "hybrid") {
+    return { mode: InferenceMode.ONLY_ON_DEVICE, route: "only_on_device" };
+  }
   const preferOnDevice = prompt.length <= SHORT_PROMPT_MAX;
   return {
     mode: preferOnDevice ? InferenceMode.PREFER_ON_DEVICE : InferenceMode.PREFER_IN_CLOUD,
@@ -25,46 +35,69 @@ function systemInstruction() {
   return [
     "You help authors write Claim Patch tags for numbers in Markdown reports.",
     "A claim tag looks like: <!-- claim id: mean(score) where group = A | round 1 -->",
-    "Respond with JSON only: {\"suggestion\":\"...comment...\",\"id\":\"short_snake_id\",\"expression\":\"mean(col) where ...\"}",
-    "Use only columns that appear in the provided CSV header line.",
+    "Respond with JSON only: {\"id\":\"short_snake_id\",\"expression\":\"mean(col) where ...\"}",
+    "Use only columns that appear in the provided CSV column list.",
   ].join(" ");
 }
 
-export async function draftClaimTag({ sentence, csvHeader }) {
-  if (!isFirebaseConfigured()) {
-    throw new Error("Firebase config missing (.env.local).");
+function modelFor(mode) {
+  if (!models.has(mode)) {
+    const ai = getAI(initializeFirebaseApp(), { backend: new GoogleAIBackend() });
+    const options = { mode };
+    if (mode !== InferenceMode.ONLY_ON_DEVICE) {
+      options.inCloudParams = {
+        model: "gemini-3.5-flash-lite",
+        systemInstruction: { parts: [{ text: systemInstruction() }] },
+      };
+    }
+    models.set(mode, getGenerativeModel(ai, options));
   }
+  return models.get(mode);
+}
 
-  const { app, db } = await initFirebaseServices();
-  const ai = getAI(app, { backend: new GoogleAIBackend() });
+export async function prepareOnDevice(onProgress) {
+  if (!canPrepareOnDevice()) return false;
+  await modelFor(InferenceMode.ONLY_ON_DEVICE).initializeDeviceModel(onProgress);
+  return await globalThis.LanguageModel.availability() === "available";
+}
+
+export async function draftClaimTag({ sentence, columns, policy = "device" }) {
   const prompt = [
-    `CSV header: ${csvHeader.trim()}`,
+    `CSV columns: ${JSON.stringify(columns)}`,
     `Sentence containing a number: ${sentence.trim()}`,
     "Propose one claim tag for the primary number in the sentence.",
   ].join("\n");
 
-  const { mode, route } = pickMode(prompt);
-  const model = getGenerativeModel(ai, {
-    mode,
-    inCloudParams: {
-      model: "gemini-2.5-flash-lite",
-      systemInstruction: { parts: [{ text: systemInstruction() }] },
-    },
-  });
+  const { mode, route } = pickMode(prompt, policy);
+  const localOnly = mode === InferenceMode.ONLY_ON_DEVICE;
+  // Without a browser model adapter, Firebase SDK 13.4.0 dispatches to its cloud transport.
+  if (localOnly) {
+    const deviceModel = globalThis.LanguageModel;
+    if (!canPrepareOnDevice() || await deviceModel.availability() !== "available"
+        || deviceModel !== globalThis.LanguageModel) {
+      throw new Error("The device model is unavailable.");
+    }
+  }
+  const model = modelFor(mode);
 
+  // Start preparation while the click still provides browser user activation.
+  // The preferred on-device route may fall back while the download finishes.
+  if (mode === InferenceMode.PREFER_ON_DEVICE) {
+    void model.initializeDeviceModel().catch(() => {});
+  }
   const result = await model.generateContent(
     `${systemInstruction()}\n\n${prompt}`,
   );
 
   const text = result.response?.text?.() ?? "";
-  const source = result.response?.inferenceSource ?? InferenceSource.IN_CLOUD;
+  const source = result.response?.inferenceSource ?? (localOnly ? "on_device" : "unknown");
+  if (localOnly && source !== "on_device") {
+    throw new Error("The SDK returned a different inference source.");
+  }
 
-  await logHybridRun(db, {
-    route,
-    inferenceSource: source,
-    promptChars: prompt.length,
-    summary: text,
-  });
+  const audit = initFirebaseServices()
+    .then(({ db }) => logHybridRun(db, { route, inferenceSource: source, promptChars: prompt.length }))
+    .then(() => true, () => false);
 
-  return { text, source, route };
+  return { text, source, route, audit };
 }

@@ -1,0 +1,31 @@
+import { evaluate, formatExpr, formatLike, parseExpr, suggestId } from "./claimpatch.js";
+
+export function checkHybridDraft(text, number, table, existingIds) {
+  const trimmed = text.trim();
+  const fenced = trimmed.match(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i);
+  let draft;
+  try {
+    draft = JSON.parse(fenced ? fenced[1] : trimmed);
+  } catch {
+    throw new Error("The model did not return a readable claim draft.");
+  }
+  if (typeof draft?.expression !== "string" || /<!--|-->|[\r\n]/.test(draft.expression)) {
+    throw new Error("The model did not return a usable claim calculation.");
+  }
+  const expression = parseExpr(draft.expression);
+  if (number.isPct !== (expression.fn === "share")) {
+    throw new Error("The draft uses the wrong unit for the number in the sentence.");
+  }
+  const value = evaluate(expression, table);
+  if (!Number.isFinite(value)) throw new Error("The draft calculation did not return a finite value.");
+  const computed = formatLike(number.text, value, expression.round);
+  const canonical = formatExpr(expression);
+  const id = typeof draft.id === "string" && /^[a-z][a-z0-9_]{0,39}$/.test(draft.id) && !existingIds.has(draft.id)
+    ? draft.id : suggestId(canonical, existingIds);
+  return {
+    marker: `<!-- claim ${id}: ${canonical} -->`,
+    computed: computed + (number.isPct ? "%" : ""),
+    reported: number.text + (number.isPct ? "%" : ""),
+    matches: computed === number.text,
+  };
+}

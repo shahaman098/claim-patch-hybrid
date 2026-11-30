@@ -10,7 +10,7 @@
 <body>
   <header>
     <h1>Claim Patch</h1>
-    <p>Deterministic claim checking stays local. Optional hybrid AI drafts claim tags with Firebase AI Logic (Gemini Nano in Chrome when available, cloud fallback).</p>
+    <p>Check report figures against a CSV. Draft claim tags with Firebase AI Logic when you need a starting point.</p>
   </header>
 
   <main>
@@ -33,13 +33,21 @@
 
     <section class="out hybrid">
       <h2>Hybrid AI claim assistant</h2>
-      <p id="hybrid-status" class="hint"></p>
-      <label for="hybrid-sentence">Sentence with a number (from your report)</label>
+      <p id="hybrid-status" class="hint" role="status"></p>
+      <label for="hybrid-policy">Draft inference</label>
+      <select id="hybrid-policy" aria-describedby="hybrid-policy-help">
+        <option value="device">Device only</option>
+        <option value="hybrid">Hybrid with cloud fallback</option>
+      </select>
+      <p id="hybrid-policy-help" class="hint">Device only keeps the draft prompt on this device. The Firebase audit records the route, source, prompt length and time.</p>
+      <button id="btn-hybrid-prepare" type="button" hidden>Prepare on-device model</button>
+      <label for="hybrid-sentence">Report sentence with one untagged number</label>
       <textarea id="hybrid-sentence" rows="3" spellcheck="false" placeholder="Group C averaged 75.3 points in the trial."></textarea>
       <div class="row">
-        <button id="btn-hybrid-draft" type="button">Draft claim tag (hybrid)</button>
-        <span id="hybrid-meta"></span>
+        <button id="btn-hybrid-draft" type="button">Draft claim tag</button>
+        <span id="hybrid-meta" role="status"></span>
       </div>
+      <p id="hybrid-check" class="hint" role="status" hidden></p>
       <pre id="hybrid-output" hidden></pre>
     </section>
 

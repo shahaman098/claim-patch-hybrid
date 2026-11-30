@@ -1,6 +1,7 @@
-import { apply, check, discover, findClaims, tag } from "./src/claimpatch.js";
+import { apply, check, discover, findClaims, parseCSV, tag, untaggedNumbers } from "./src/claimpatch.js";
 import { SAMPLE_CSV, SAMPLE_REPORT } from "./sample/samples.js";
-import { draftClaimTag, hybridStatusMessage } from "./src/hybridAssistant.js";
+import { canPrepareOnDevice, draftClaimTag, hybridStatusMessage, prepareOnDevice } from "./src/hybridAssistant.js";
+import { checkHybridDraft } from "./src/hybridDraft.js";
 
 const $ = (id) => document.getElementById(id);
 const csvBox = $("csv"), reportBox = $("report"), statusEl = $("status");
@@ -16,6 +17,7 @@ function invalidate() {
 }
 
 function loadSample() {
+  invalidateHybridDraft();
   csvBox.value = SAMPLE_CSV;
   reportBox.value = SAMPLE_REPORT;
   preview = null; lastLog = null;
@@ -65,6 +67,7 @@ function runDiscover() {
     const expr = $("found").querySelector(`select[data-i="${i}"]`).value;
     try {
       reportBox.value = tag(reportBox.value, found[i], expr);
+      invalidateHybridDraft();
       say(`Linked ${found[i].text} to ${expr}.`, "good");
       runDiscover(); runCheck();
     } catch (e) { say(e.message, "bad"); }
@@ -83,6 +86,7 @@ async function runApply() {
     return;
   }
   reportBox.value = res.report;
+  invalidateHybridDraft();
   lastLog = res.log;
   $("applied").innerHTML = res.log.edits.length ? `<ul>${res.log.edits.map((e) =>
     `<li><code>${esc(e.id)}</code> line ${e.line}: <del>${esc(e.before)}</del> → <ins>${esc(e.after)}</ins> <span class="ctx">${esc(e.expression)}</span></li>`).join("")}</ul>
@@ -131,6 +135,7 @@ async function readFile(input, box) {
   if (!file) return;
   box.value = await file.text();
   input.value = "";
+  invalidateHybridDraft();
   invalidate();
 }
 
@@ -142,33 +147,105 @@ $("btn-download-report").addEventListener("click", () => download("report.md", r
 $("btn-download-log").addEventListener("click", () => lastLog && download("claim-patch-audit.json", JSON.stringify(lastLog, null, 2), "application/json"));
 $("csv-file").addEventListener("change", (e) => readFile(e.target, csvBox));
 $("report-file").addEventListener("change", (e) => readFile(e.target, reportBox));
-csvBox.addEventListener("input", invalidate);
-reportBox.addEventListener("input", invalidate);
+for (const box of [csvBox, reportBox]) box.addEventListener("input", () => {
+  invalidateHybridDraft();
+  invalidate();
+});
+let hybridRequest = 0;
+const hybridPolicy = $("hybrid-policy");
+
+function showHybridPolicy() {
+  const policy = hybridPolicy.value;
+  $("hybrid-status").textContent = hybridStatusMessage(policy);
+  $("hybrid-policy-help").textContent = policy === "device"
+    ? "Device only keeps the draft prompt on this device. The Firebase audit records the route, source, prompt length and time."
+    : "Hybrid can send the sentence and CSV column names to Gemini in the cloud. The Firebase audit records the route, source, prompt length and time.";
+}
+
+function invalidateHybridDraft() {
+  hybridRequest++;
+  $("hybrid-output").hidden = true;
+  $("hybrid-check").hidden = true;
+  $("hybrid-meta").textContent = "";
+}
+
 async function runHybridDraft() {
   const sentence = $("hybrid-sentence").value.trim();
-  if (!sentence) {
-    say("Paste a sentence that contains a number.", "bad");
+  invalidateHybridDraft();
+  const review = $("hybrid-check");
+  const showReview = (message) => {
+    review.textContent = message;
+    review.hidden = false;
+  };
+  const numbers = untaggedNumbers(sentence);
+  if (numbers.length !== 1) {
+    showReview("Paste a sentence with one untagged number.");
     return;
   }
-  const header = csvBox.value.split("\n").find((l) => l.trim()) ?? "";
+  let table;
+  try { table = parseCSV(csvBox.value); } catch (error) { showReview(error.message); return; }
+  const existingIds = new Set(findClaims(reportBox.value).map((claim) => claim.id));
+  const request = hybridRequest;
+  const policy = hybridPolicy.value;
   $("btn-hybrid-draft").disabled = true;
-  say("Running hybrid inference…");
+  $("hybrid-meta").textContent = "Drafting…";
   try {
-    const { text, source, route } = await draftClaimTag({ sentence, csvHeader: header });
-    $("hybrid-output").hidden = false;
-    $("hybrid-output").textContent = text;
-    $("hybrid-meta").textContent = `route: ${route} · source: ${source}`;
-    say("Hybrid draft ready (verify before inserting into the report).", "good");
-  } catch (e) {
-    $("hybrid-output").hidden = true;
-    $("hybrid-meta").textContent = "";
-    say(e.message, "bad");
+    const { text, source, route, audit } = await draftClaimTag({ sentence, columns: table.columns, policy });
+    if (request !== hybridRequest) return;
+    const attribution = `route: ${route} · source: ${source}`;
+    $("hybrid-meta").textContent = `${attribution} · audit pending`;
+    void audit.then((saved) => {
+      if (request === hybridRequest) {
+        $("hybrid-meta").textContent = `${attribution} · ${saved ? "audit saved" : "audit unavailable"}`;
+      }
+    });
+    try {
+      const draft = checkHybridDraft(text, numbers[0], table, existingIds);
+      showReview(draft.matches
+        ? `Calculation matches ${draft.computed}. Confirm it describes the sentence before inserting the tag.`
+        : `Calculation gives ${draft.computed}. The sentence says ${draft.reported}. Review before inserting.`);
+      $("hybrid-output").hidden = false;
+      $("hybrid-output").textContent = draft.marker;
+    } catch (error) {
+      showReview(error.message);
+    }
+  } catch {
+    if (request === hybridRequest) {
+      $("hybrid-meta").textContent = "";
+      showReview(policy === "device"
+        ? "Device-only draft unavailable. Prepare the on-device model and try again."
+        : "Draft unavailable. Check the Firebase setup and try again.");
+    }
   } finally {
     $("btn-hybrid-draft").disabled = false;
   }
 }
 
-$("hybrid-status").textContent = hybridStatusMessage();
+showHybridPolicy();
+hybridPolicy.addEventListener("change", () => {
+  invalidateHybridDraft();
+  showHybridPolicy();
+});
+const prepareButton = $("btn-hybrid-prepare");
+prepareButton.hidden = !canPrepareOnDevice();
+prepareButton.addEventListener("click", async () => {
+  const status = $("hybrid-status");
+  prepareButton.disabled = true;
+  status.textContent = "Preparing the on-device model…";
+  try {
+    const ready = await prepareOnDevice((fraction) => {
+      status.textContent = `Preparing the on-device model… ${Math.round(fraction * 100)}%`;
+    });
+    status.textContent = ready
+      ? "On-device model ready. The next draft shows the inference source used."
+      : hybridStatusMessage(hybridPolicy.value);
+  } catch {
+    status.textContent = "The on-device model could not be prepared.";
+  } finally {
+    prepareButton.disabled = false;
+  }
+});
 $("btn-hybrid-draft")?.addEventListener("click", runHybridDraft);
+$("hybrid-sentence").addEventListener("input", invalidateHybridDraft);
 
 loadSample();

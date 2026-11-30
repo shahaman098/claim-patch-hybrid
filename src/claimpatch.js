@@ -250,23 +250,27 @@ export function candidateExpressions(table) {
   return out;
 }
 
+export function untaggedNumbers(report) {
+  const tagged = findClaims(report).filter((c) => c.valueStart !== undefined)
+    .map((c) => [c.valueStart, c.markerEnd]);
+  const insideMarker = [...report.matchAll(/<!--[\s\S]*?-->/g)].map((m) => [m.index, m.index + m[0].length]);
+  const protectedSpans = [...tagged, ...insideMarker];
+  return [...report.matchAll(new RegExp(`(?<![\\w.])(${NUMBER})(%?)(?![\\w])`, "g"))]
+    .filter((match) => !protectedSpans.some(([start, end]) => match.index >= start && match.index < end))
+    .map((match) => ({text: match[1], start: match.index,
+      end: match.index + match[0].length, isPct: match[2] === "%"}));
+}
+
 // Numbers in the report that are not already claims, each with the calculations
 // from the CSV that reproduce it at the precision it is written with.
 export function discover(report, csvText) {
   const table = parseCSV(csvText);
-  const tagged = findClaims(report).filter((c) => c.valueStart !== undefined)
-    .map((c) => [c.valueStart, c.markerEnd]);
-  const insideMarker = [...report.matchAll(/<!--[\s\S]*?-->/g)].map((m) => [m.index, m.index + m[0].length]);
-  const covered = (i) => [...tagged, ...insideMarker].some(([a, b]) => i >= a && i < b);
   const candidates = candidateExpressions(table).map((expr) => {
     try { return { expr, value: evaluate(expr, table) }; } catch { return null; }
   }).filter(Boolean);
   const found = [];
-  for (const m of report.matchAll(new RegExp(`(?<![\\w.])(${NUMBER})(%?)(?![\\w])`, "g"))) {
-    if (covered(m.index)) continue;
-    const text = m[1];
+  for (const {text, start, end, isPct} of untaggedNumbers(report)) {
     if (/^(19|20)\d\d$/.test(text)) continue; // years are rarely calculated claims
-    const isPct = m[2] === "%";
     const hits = candidates.filter(({ expr, value }) => {
       if (isPct !== (expr.fn === "share")) return false;
       // A whole number in prose is only a lead when the calculation is whole too;
@@ -275,12 +279,12 @@ export function discover(report, csvText) {
       return formatLike(text, value) === text;
     });
     if (!hits.length) continue;
-    const line = report.slice(0, m.index).split("\n").length;
+    const line = report.slice(0, start).split("\n").length;
     const score = (e) => e.filters.length * 2 + (["min", "max"].includes(e.fn) ? 1 : 0);
     hits.sort((a, b) => score(a.expr) - score(b.expr));
     found.push({
-      text, line, start: m.index, end: m.index + text.length + (isPct ? 1 : 0),
-      context: report.slice(Math.max(0, m.index - 40), m.index + text.length + 20).replace(/\s+/g, " "),
+      text, line, start, end,
+      context: report.slice(Math.max(0, start - 40), start + text.length + 20).replace(/\s+/g, " "),
       matches: hits.slice(0, 5).map((h) => formatExpr(h.expr)),
       ambiguous: hits.length > 1,
     });

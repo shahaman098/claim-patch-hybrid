@@ -1,0 +1,15 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /hybridRuns/{runId} {
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['route', 'inferenceSource', 'promptChars', 'at'])
+        && request.resource.data.route in ['only_on_device', 'prefer_on_device', 'prefer_in_cloud']
+        && request.resource.data.inferenceSource in ['on_device', 'in_cloud', 'unknown']
+        && (request.resource.data.route != 'only_on_device' || request.resource.data.inferenceSource == 'on_device')
+        && request.resource.data.promptChars is int
+        && request.resource.data.promptChars >= 0
+        && request.resource.data.at == request.time;
+    }
+  }
+}

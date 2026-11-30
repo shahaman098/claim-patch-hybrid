@@ -1,7 +1,7 @@
-import { initializeApp } from "firebase/app";
+import { getApp, getApps, initializeApp } from "firebase/app";
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-check";
-import { getAuth, signInAnonymously, onAuthStateChanged } from "firebase/auth";
-import { getFirestore, collection, addDoc, serverTimestamp } from "firebase/firestore";
+import { connectAuthEmulator, getAuth, signInAnonymously, onAuthStateChanged } from "firebase/auth";
+import { connectFirestoreEmulator, getFirestore, collection, addDoc, serverTimestamp } from "firebase/firestore";
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -9,8 +9,10 @@ const firebaseConfig = {
   projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
 };
+const useLocalEmulators = import.meta.env.DEV && import.meta.env.VITE_FIREBASE_EMULATORS === "1";
 
 let initPromise;
+let appCheckInitialized = false;
 
 function configReady() {
   return Boolean(
@@ -25,18 +27,20 @@ export function isFirebaseConfigured() {
   return configReady();
 }
 
-export async function initFirebaseServices() {
+export function initializeFirebaseApp() {
   if (!configReady()) {
     throw new Error(
       "Firebase is not configured. Copy .env.example to .env.local and add your BuildHybridAI project keys.",
     );
   }
-  if (initPromise) return initPromise;
-
-  initPromise = (async () => {
-    const app = initializeApp(firebaseConfig);
-
-    const debugToken = import.meta.env.VITE_FIREBASE_APP_CHECK_DEBUG_TOKEN;
+  if (useLocalEmulators && !firebaseConfig.projectId.startsWith("demo-")) {
+    throw new Error("Firebase emulators require a demo- project ID.");
+  }
+  const app = getApps().some((candidate) => candidate.name === "[DEFAULT]")
+    ? getApp()
+    : initializeApp(firebaseConfig);
+  if (!appCheckInitialized && !useLocalEmulators) {
+    const debugToken = import.meta.env.DEV ? import.meta.env.VITE_FIREBASE_APP_CHECK_DEBUG_TOKEN : undefined;
     if (debugToken) {
       // eslint-disable-next-line no-undef
       self.FIREBASE_APPCHECK_DEBUG_TOKEN = debugToken;
@@ -49,8 +53,20 @@ export async function initFirebaseServices() {
         isTokenAutoRefreshEnabled: true,
       });
     }
+    appCheckInitialized = true;
+  }
+  return app;
+}
 
+export async function initFirebaseServices() {
+  if (initPromise) return initPromise;
+
+  initPromise = (async () => {
+    const app = initializeFirebaseApp();
     const auth = getAuth(app);
+    if (useLocalEmulators && !auth.emulatorConfig) {
+      connectAuthEmulator(auth, "http://127.0.0.1:9199");
+    }
     await new Promise((resolve, reject) => {
       const unsub = onAuthStateChanged(
         auth,
@@ -71,18 +87,21 @@ export async function initFirebaseServices() {
     });
 
     const db = getFirestore(app);
+    if (useLocalEmulators) connectFirestoreEmulator(db, "127.0.0.1", 9180);
     return { app, auth, db };
-  })();
+  })().catch((error) => {
+    initPromise = undefined;
+    throw error;
+  });
 
   return initPromise;
 }
 
-export async function logHybridRun(db, { route, inferenceSource, promptChars, summary }) {
+export async function logHybridRun(db, { route, inferenceSource, promptChars }) {
   await addDoc(collection(db, "hybridRuns"), {
     route,
     inferenceSource: inferenceSource ?? "unknown",
     promptChars,
-    summary: summary?.slice(0, 240) ?? "",
     at: serverTimestamp(),
   });
 }
