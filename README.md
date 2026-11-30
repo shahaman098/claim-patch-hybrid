@@ -39,7 +39,7 @@ npm run dev
 
 Open http://127.0.0.1:5173 in desktop Chrome. The assistant starts in **Device only**. On a supported browser, select **Prepare on-device model**, wait for readiness and draft a tag from a sentence with one untagged number. Device-only mode declines the request if the browser's model is unavailable. Select **Hybrid with cloud fallback** to allow a Gemini cloud request. Hybrid prefers the device for short prompts and the cloud for longer prompts. The result shows the requested route and the SDK's inference source. The development server supports an optional App Check debug token. [Firebase inference modes](https://firebase.google.com/docs/ai-logic/hybrid/web/configuration-options)
 
-The assistant uses the pasted sentence and column names for inference. CSV rows stay in the browser. The app recalculates the proposed expression locally and shows when its value differs from the sentence. A matching value still needs review for meaning before the tag is inserted.
+The assistant's prompt holds the report sentence, the CSV column names and the candidate calculations the engine found (these can name category labels such as `group = A`). CSV rows stay in the browser. The app recalculates the proposed expression locally and shows when its value differs from the sentence. A matching value still needs review for meaning before the tag is inserted.
 
 For a live audit, enable Anonymous Authentication in the Firebase project and apply [the included Firestore rules](firestore.rules). The app writes the requested route, actual inference source, prompt length and a server timestamp. Client reads, updates and deletes are denied.
 

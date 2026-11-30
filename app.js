@@ -161,7 +161,7 @@ function showHybridPolicy() {
   $("hybrid-status").textContent = hybridStatusMessage(policy);
   $("hybrid-policy-help").textContent = policy === "device"
     ? "Device only keeps the draft prompt on this device. The Firebase audit records the route, source, prompt length and time."
-    : "Hybrid can send the sentence and CSV column names to Gemini in the cloud. The Firebase audit records the route, source, prompt length and time.";
+    : "Hybrid can send report sentences, CSV column names and candidate calculations (which can name category labels such as group = A) to Gemini in the cloud. CSV rows stay in the browser. The Firebase audit records the route, source, prompt length and time.";
 }
 
 function invalidateHybridDraft() {
