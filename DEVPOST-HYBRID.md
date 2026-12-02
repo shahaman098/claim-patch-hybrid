@@ -34,8 +34,9 @@ On the bundled example, a run on each route produced four usable drafts, includi
 
 ## Try it
 
-The study sample opens automatically. Select **Check claims** to see the two stale values. In the assistant, prepare the on-device model in supported desktop Chrome or select **Hybrid with cloud fallback**, then draft and review a tag. Run **Check claims** and **Apply checked fixes** to export the updated report and change log.
+The study sample opens automatically. Select **Check claims** to see the two stale values. In supported desktop Chrome, prepare Gemini Nano and select **AI-tag the whole report**. If Nano is unavailable, select **Run with cloud fallback** to opt into cloud inference. Review and insert a matching tag, then use **Check claims** and **Apply checked fixes** to export the updated report and change log.
 
+- [Public demo video](https://youtu.be/QEiusOvs2lo)
 - [Live demo](https://claim-patch-hybrid-1130.web.app/)
 - [Public MIT source](https://github.com/shahaman098/claim-patch-hybrid)
 
